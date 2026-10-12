@@ -23,7 +23,7 @@ export function trustedLoader(sdk, prompt) {
 export function errorClass(message = '') {
   const m = String(message);
   if (/not[_ ]eligible/i.test(m)) return 'account not eligible';
-  if (/usage limit|rate limit|429|too many requests|quota/i.test(m)) return 'usage limit reached';
+  if (/usage[_ ]limit|rate limit|429|too many requests|quota/i.test(m)) return 'usage limit reached';
   if (/unauthori[sz]ed|401|login|auth/i.test(m)) return 'model authentication failed';
   if (/Pinned model unavailable/.test(m)) return 'model unavailable on this runner';
   if (/abort/i.test(m)) return 'aborted';
@@ -106,6 +106,64 @@ export async function executeSession(config, task) {
   finally { unsubscribe(); process.removeListener('SIGTERM', abort); session.dispose(); }
 }
 
+// ---------- one-shot runs ----------
+export async function executeRun(config, task) {
+  const sdk = await import(config.policy.sdk);
+  const piVersion = JSON.parse(fs.readFileSync(path.join(path.dirname(config.policy.sdk), '../package.json'), 'utf8')).version;
+  const names = sessionTools(config);
+  const modelRuntime = await sdk.ModelRuntime.create({ authPath: path.join(os.homedir(), '.pi/agent/auth.json'),
+    modelsPath: null, allowModelNetwork: false });
+  const { provider } = config.runtime;
+  if (provider === 'openai' && !modelRuntime.hasConfiguredAuth(provider)) throw new Error('No logged-in account for this model');
+  const model = modelRuntime.getModel(provider, config.runtime.model);
+  if (!model) throw new Error('Pinned model unavailable');
+  let output = '', calls = [], usage = { input: 0, output: 0, totalTokens: 0, cost: 0 }, models = 0, runtime;
+  const customTools = names.map(name => {
+    const definition = sdk[FACTORIES[name]](config.policy.workspace);
+    return { name, label: name, description: definition.description, parameters: definition.parameters,
+      execute: (_id, args, signal) => sandboxExecute(config.policy, name, args, { signal }) };
+  });
+  customTools.push({ name: 'session_runtime', label: 'Session runtime',
+    description: 'Read trusted Pi session identity, actual provider/model/thinking and executor. This does not launch another agent.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    execute: async () => ({ content: [{ type: 'text', text: JSON.stringify(runtime) }], details: runtime }) });
+  // Every run is a fresh read-only session.
+  const sessions = path.join(config.sessions, provider);
+  fs.mkdirSync(sessions, { recursive: true, mode: 0o700 });
+  const sessionManager = sdk.SessionManager.create(config.policy.workspace, sessions, { id: config.conversation_id + '-' + provider });
+  const { session } = await sdk.createAgentSession({ cwd: config.policy.workspace, agentDir: config.agentDir,
+    modelRuntime, model, thinkingLevel: config.runtime.thinking, noTools: 'builtin', tools: [...names, 'session_runtime'], customTools,
+    resourceLoader: trustedLoader(sdk, config.prompt), sessionManager,
+    settingsManager: sdk.SettingsManager.inMemory({ packages: [], extensions: [], skills: [], enableSkillCommands: false }) });
+  let failed = null;
+  const unsubscribe = session.subscribe(event => {
+    if (event.type === 'tool_execution_start') calls.push(event.toolName);
+    if (event.type === 'message_end' && event.message.role === 'assistant') {
+      models++;
+      const u = event.message.usage ?? {};
+      usage = { input: sum(usage.input, u.input), output: sum(usage.output, u.output),
+        totalTokens: sum(usage.totalTokens, u.totalTokens), cost: sum(usage.cost, u.cost?.total) };
+      if (['error', 'aborted'].includes(event.message.stopReason)) failed = event.message.errorMessage || 'error';
+      output = (event.message.content ?? []).filter(c => c.type === 'text').map(c => c.text).join('\n').slice(0, 64000);
+    }
+  });
+  const abort = () => { void session.abort(); };
+  process.once('SIGTERM', abort);
+  try {
+    await session.setModel(model);
+    session.setThinkingLevel(config.runtime.thinking);
+    runtime = { ...observedRuntime(session, piVersion, config.runtime), host: config.manifest.host,
+      implementation_revision: config.manifest.implementation_revision, policy_digest: config.manifest.policy_digest };
+    process.send?.({ type: 'runtime', runtime });
+    await session.prompt(`Trusted harness runtime (not shell discovery): ${JSON.stringify(runtime)}\nYou are the ${config.manifest.agent} agent, started remotely through Agents Hub on dok. Your tools run in an isolated read-only Linux sandbox over a fresh clone of ${config.manifest.project} at commit ${config.manifest.commit}; there is no shell and you cannot change files.\n\n${task}`);
+    if (!failed) {
+      observedRuntime(session, piVersion, config.runtime);
+      return { output, tool_calls: calls.slice(0, 500), conversation_id: config.conversation_id, runtime, usage, model_calls: models };
+    }
+    throw Object.assign(new Error('Model turn failed'), { detail: failed });
+  } finally { unsubscribe(); process.removeListener('SIGTERM', abort); session.dispose(); }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
   const config = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   let task = '';
@@ -113,7 +171,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url
     task += chunk;
     if (task.length > 16000) throw new Error('Task too large');
   }
-  try { process.stdout.write(JSON.stringify(await executeSession(config, task))); }
+  try { process.stdout.write(JSON.stringify(await (config.mode === 'run' ? executeRun : executeSession)(config, task))); }
   catch (error) {
     // Runs report a bounded error class (e.g. usage limit) and partial usage; never stacks or host paths.
     if (config.mode === 'run') process.stdout.write(JSON.stringify({ error: errorClass(error.detail ?? error.message), ...(error.partial ?? {}) }));

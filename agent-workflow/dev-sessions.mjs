@@ -41,7 +41,8 @@ export class DevelopmentSessions {
       const file = fs.realpathSync(path.join(this.knowledge, name));
       if (!file.startsWith(this.knowledge + path.sep) || createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== expected) throw new Error('Reviewed knowledge integrity check failed');
     }
-    this.limits = { diskBytes: 4 * 1024 ** 3, freeBytes: 20 * 1024 ** 3, taskMs: 30 * 60000, runs: 1, runMs: 15 * 60000, ...limits };
+    this.limits = { diskBytes: 4 * 1024 ** 3, freeBytes: 20 * 1024 ** 3, taskMs: 30 * 60000, runs: 1, runMs: 15 * 60000,
+      ...limits };
     this.active = null;
     this.runs = new Map();
     fs.mkdirSync(this.state, { recursive: true, mode: 0o700 });

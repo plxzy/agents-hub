@@ -47,6 +47,12 @@ const report = async receipt => {
     body: JSON.stringify(receipt), redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Receipt not accepted');
 };
+const hub = async (route, init = {}) => {
+  const response = await fetch(new URL(route, endpoint), { ...init, headers: { authorization: 'Bearer ' + config.token, 'content-type': 'application/json' },
+    redirect: 'error', signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('Hub refused');
+  return response.json();
+};
 const processSession = randomUUID();
 const sessions = new DevelopmentSessions({ ...config, processSession, lease, report });
 // The knowledge release is frozen, so the runnable list is computed once per supervisor boot.
