@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { sandboxExecute } from './linux-sandbox.mjs';
 import { DEVELOPMENT_RUNTIME, observedRuntime, runtimeMatches } from './dev-runtime.mjs';
+import { failureTelemetry } from './failure-telemetry.mjs';
 
 export function trustedLoader(sdk, prompt) {
   const extensions = { extensions: [], errors: [], runtime: sdk.createExtensionRuntime() };
@@ -76,7 +77,9 @@ export async function executeSession(config, task) {
     resourceLoader: trustedLoader(sdk, config.prompt), sessionManager,
     settingsManager: sdk.SettingsManager.inMemory({ packages: [], extensions: [], skills: [], enableSkillCommands: false }) });
   let output = '', calls = [], failed = false, usage = { input: 0, output: 0, totalTokens: 0, cost: 0 }, models = 0;
+  const telemetry = failureTelemetry();
   const unsubscribe = session.subscribe(event => {
+    telemetry.observe(event);
     if (event.type === 'tool_execution_start') calls.push(event.toolName);
     if (event.type === 'message_end' && event.message.role === 'assistant') {
       models++;
@@ -96,18 +99,23 @@ export async function executeSession(config, task) {
     session.setThinkingLevel(expected.thinking);
     runtime = { ...observedRuntime(session, piVersion, expected), host: config.manifest.host,
       implementation_revision: config.manifest.implementation_revision, policy_digest: config.manifest.policy_digest };
+    telemetry.runtime(runtime);
     process.send?.({ type: 'runtime', runtime });
     const preface = run
       ? runPreface(config, runtime)
       : `Trusted harness runtime (not shell discovery): ${JSON.stringify(runtime)}\nYou are already the Pi workflow agent. The shell is an isolated Linux tool sandbox; host launchers and credentials are intentionally hidden. Use session_runtime to read this identity.`;
     await session.prompt(`${preface}\n\n${task}`);
-    if (failed) throw Object.assign(new Error('Model turn failed'), { detail: typeof failed === 'string' ? failed : undefined, partial: { output, tool_calls: calls, usage, model_calls: models } });
+    if (failed) throw Object.assign(new Error('Model turn failed'), { detail: typeof failed === 'string' ? failed : undefined });
     observedRuntime(session, piVersion, expected);
     if (run) return { output, tool_calls: calls.slice(0, 500), conversation_id: config.conversation_id, runtime, usage, model_calls: models };
     const git = await sandboxExecute(config.policy, 'bash', { command: 'git -c core.hooksPath=/dev/null rev-parse HEAD' });
     const commit = git.content?.find(c => c.type === 'text')?.text?.trim();
     if (!/^[a-f0-9]{40,64}$/.test(commit ?? '')) throw new Error('Cannot identify task commit');
     return { output, tool_calls: calls.slice(0, 500), conversation_id: config.conversation_id, commit, runtime };
+  }
+  catch (error) {
+    error.partial = { ...telemetry.partial(error.detail ?? error.message), tool_calls: calls, usage, model_calls: models };
+    throw error;
   }
   finally { unsubscribe(); process.removeListener('SIGTERM', abort); session.dispose(); }
 }
@@ -124,52 +132,69 @@ export async function executeRun(config, task) {
   const model = modelRuntime.getModel(provider, config.runtime.model);
   if (!model) throw new Error('Pinned model unavailable');
   let output = '', calls = [], usage = { input: 0, output: 0, totalTokens: 0, cost: 0 }, models = 0, runtime;
-  const customTools = names.map(name => {
-    const definition = sdk[FACTORIES[name]](config.policy.workspace);
-    return { name, label: name, description: definition.description, parameters: definition.parameters,
-      execute: (_id, args, signal) => sandboxExecute(config.policy, name, args, { signal }) };
-  });
-  customTools.push({ name: 'session_runtime', label: 'Session runtime',
-    description: 'Read trusted Pi session identity, actual provider/model/thinking and executor. This does not launch another agent.',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    execute: async () => ({ content: [{ type: 'text', text: JSON.stringify(runtime) }], details: runtime }) });
-  // Every run is a fresh session unless it continues an earlier one.
-  const sessions = path.join(config.sessions, provider), sessionId = config.conversation_id + '-' + provider;
-  fs.mkdirSync(sessions, { recursive: true, mode: 0o700 });
-  const earlier = config.resume ? sdk.SessionManager.findById(config.policy.workspace, sessionId, sessions) : null;
-  const sessionManager = earlier ? sdk.SessionManager.open(earlier, sessions, config.policy.workspace)
-    : sdk.SessionManager.create(config.policy.workspace, sessions, { id: sessionId });
-  const { session } = await sdk.createAgentSession({ cwd: config.policy.workspace, agentDir: config.agentDir,
-    modelRuntime, model, thinkingLevel: config.runtime.thinking, noTools: 'builtin', tools: [...names, 'session_runtime'], customTools,
-    resourceLoader: trustedLoader(sdk, config.prompt), sessionManager,
-    settingsManager: sdk.SettingsManager.inMemory({ packages: [], extensions: [], skills: [], enableSkillCommands: false }) });
-  let failed = null;
-  const unsubscribe = session.subscribe(event => {
-    if (event.type === 'tool_execution_start') calls.push(event.toolName);
-    if (event.type === 'message_end' && event.message.role === 'assistant') {
-      models++;
-      const u = event.message.usage ?? {};
-      usage = { input: sum(usage.input, u.input), output: sum(usage.output, u.output),
-        totalTokens: sum(usage.totalTokens, u.totalTokens), cost: sum(usage.cost, u.cost?.total) };
-      if (['error', 'aborted'].includes(event.message.stopReason)) failed = event.message.errorMessage || 'error';
-      output = (event.message.content ?? []).filter(c => c.type === 'text').map(c => c.text).join('\n').slice(0, 64000);
-    }
-  });
-  const abort = () => { void session.abort(); };
-  process.once('SIGTERM', abort);
+  const telemetry = failureTelemetry();
+  let checkpointAt = 0;
   try {
-    await session.setModel(model);
-    session.setThinkingLevel(config.runtime.thinking);
-    runtime = { ...observedRuntime(session, piVersion, config.runtime), host: config.manifest.host,
-      implementation_revision: config.manifest.implementation_revision, policy_digest: config.manifest.policy_digest };
-    process.send?.({ type: 'runtime', runtime });
-    await session.prompt(`${runPreface(config, runtime)}\n\n${task}`);
-    if (!failed) {
-      observedRuntime(session, piVersion, config.runtime);
-      return { output, tool_calls: calls.slice(0, 500), conversation_id: config.conversation_id, runtime, usage, model_calls: models };
-    }
-    throw Object.assign(new Error('Model turn failed'), { detail: failed });
-  } finally { unsubscribe(); process.removeListener('SIGTERM', abort); session.dispose(); }
+    const customTools = names.map(name => {
+      const definition = sdk[FACTORIES[name]](config.policy.workspace);
+      return { name, label: name, description: definition.description, parameters: definition.parameters,
+        execute: (_id, args, signal) => sandboxExecute(config.policy, name, args, { signal }) };
+    });
+    customTools.push({ name: 'session_runtime', label: 'Session runtime',
+      description: 'Read trusted Pi session identity, actual provider/model/thinking and executor. This does not launch another agent.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: async () => ({ content: [{ type: 'text', text: JSON.stringify(runtime) }], details: runtime }) });
+    // Every run is a fresh session unless it continues an earlier one.
+    const sessions = path.join(config.sessions, provider), sessionId = config.conversation_id + '-' + provider;
+    fs.mkdirSync(sessions, { recursive: true, mode: 0o700 });
+    const earlier = config.resume ? sdk.SessionManager.findById(config.policy.workspace, sessionId, sessions) : null;
+    const sessionManager = earlier ? sdk.SessionManager.open(earlier, sessions, config.policy.workspace)
+      : sdk.SessionManager.create(config.policy.workspace, sessions, { id: sessionId });
+    const { session } = await sdk.createAgentSession({ cwd: config.policy.workspace, agentDir: config.agentDir,
+      modelRuntime, model, thinkingLevel: config.runtime.thinking, noTools: 'builtin', tools: [...names, 'session_runtime'], customTools,
+      resourceLoader: trustedLoader(sdk, config.prompt), sessionManager,
+      settingsManager: sdk.SettingsManager.inMemory({ packages: [], extensions: [], skills: [], enableSkillCommands: false }) });
+    let failed = null;
+    const unsubscribe = session.subscribe(event => {
+      telemetry.observe(event);
+      // Retain a bounded checkpoint in the supervisor for a process exit with no final JSON.
+      if (runtime && process.connected && (Date.now() - checkpointAt >= 1000 || event.type === 'message_end' || event.type === 'tool_execution_start')) {
+        checkpointAt = Date.now();
+        process.send({ type: 'checkpoint', partial: telemetry.partial() }, () => {});
+      }
+      if (event.type === 'tool_execution_start') calls.push(event.toolName);
+      if (event.type === 'message_end' && event.message.role === 'assistant') {
+        models++;
+        const u = event.message.usage ?? {};
+        usage = { input: sum(usage.input, u.input), output: sum(usage.output, u.output),
+          totalTokens: sum(usage.totalTokens, u.totalTokens), cost: sum(usage.cost, u.cost?.total) };
+        if (['error', 'aborted'].includes(event.message.stopReason)) failed = event.message.errorMessage || 'error';
+        output = (event.message.content ?? []).filter(c => c.type === 'text').map(c => c.text).join('\n').slice(0, 64000);
+      }
+    });
+    const abort = () => { void session.abort(); };
+    process.once('SIGTERM', abort);
+    try {
+      await session.setModel(model);
+      session.setThinkingLevel(config.runtime.thinking);
+      runtime = { ...observedRuntime(session, piVersion, config.runtime), host: config.manifest.host,
+        implementation_revision: config.manifest.implementation_revision, policy_digest: config.manifest.policy_digest };
+      telemetry.runtime(runtime);
+      process.send?.({ type: 'runtime', runtime });
+      await session.prompt(`${runPreface(config, runtime)}\n\n${task}`);
+      if (!failed) {
+        observedRuntime(session, piVersion, config.runtime);
+        return { output, tool_calls: calls.slice(0, 500), conversation_id: config.conversation_id, runtime, usage, model_calls: models };
+      }
+      throw Object.assign(new Error('Model turn failed'), { detail: failed });
+    } catch (error) {
+      error.partial = { ...telemetry.partial(error.detail ?? error.message), tool_calls: calls, usage, model_calls: models };
+      throw error;
+    } finally { unsubscribe(); process.removeListener('SIGTERM', abort); session.dispose(); }
+  } catch (error) {
+    error.partial ??= { ...telemetry.partial(error.detail ?? error.message), tool_calls: calls, usage, model_calls: models };
+    throw error;
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
@@ -182,7 +207,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url
   try { process.stdout.write(JSON.stringify(await (config.mode === 'run' ? executeRun : executeSession)(config, task))); }
   catch (error) {
     // Runs report a bounded error class (e.g. usage limit) and partial usage; never stacks or host paths.
-    if (config.mode === 'run') process.stdout.write(JSON.stringify({ error: errorClass(error.detail ?? error.message), ...(error.partial ?? {}) }));
+    process.stdout.write(JSON.stringify({ error: errorClass(error.detail ?? error.message),
+      ...(error.partial ?? failureTelemetry().partial(error.detail ?? error.message)) }));
     process.stderr.write('Pi task failed; inspect private host state.\n'); process.exitCode = 1;
   }
 }
