@@ -126,3 +126,20 @@ test('agent runtime comes from the reviewed definition and is checked against th
   assert.throws(() => observedRuntime({ model: { provider: 'openai', id: 'gpt-6.1-sol' }, thinkingLevel: 'low' }, '1.1.0', expected), /does not match/);
   assert.throws(() => agentRuntime({ model: 'gpt-6-luna' }), /provider\/model/);
 });
+
+test('durable final result returns without opening credentials or invoking a model', async t => {
+  const { executeRun } = await import('./dev-session-worker.mjs');
+  const { RunJournal } = await import('./run-recovery.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-result-fixture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'dist'));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: 'fixture' }));
+  const sdk = path.join(root, 'dist/index.mjs');
+  fs.writeFileSync(sdk, 'export const ModelRuntime = { create() { throw Error("Must not access account"); } };');
+  const runtime = { provider: 'openai', model: 'gpt-6-luna', thinking: 'low' };
+  const file = path.join(root, 'previous.json'), j = new RunJournal(file, { remainingMs: 60000 });
+  j.finish({ output: 'Saved answer', runtime });
+  const result = await executeRun({ policy: { sdk }, tools: [], runtime,
+    recover_from: file, checkpoint_file: path.join(root, 'next.json'), remaining_ms: 59000 }, 'Do not repeat');
+  assert.equal(result.output, 'Saved answer');
+});
