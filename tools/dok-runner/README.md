@@ -11,6 +11,10 @@ image. It contains Pi 1.2.0 (from the lockfile), bubblewrap, Git, Python 3, proc
 and tini. It has no standalone `codex` executable, SSH daemon or editor. The image strips Pi's unused OpenAI Codex
 provider and OAuth/API modules; the ordinary OpenAI provider remains.
 
+Private Pi extensions are not part of this repo. Compose passes the folder named by `AGENTS_EXTENSIONS` (in
+`~/agents-runner/.env`; default the empty `./extensions`) as the `extensions` build context, and the image copies it to
+`/opt/pi-extensions/`, for an interactive `pi` in the container. Hosted runs load no extensions.
+
 | What | Where (inside the `agents-home` volume) |
 |---|---|
 | Pi login (your own `/login`, never copied) | `~/.pi/agent/auth.json` |

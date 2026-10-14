@@ -15,6 +15,9 @@ RUN cd /opt/pi && npm ci --ignore-scripts --no-audit --no-fund && npm cache clea
     && ln -s /opt/pi/node_modules/.bin/pi /usr/local/bin/pi \
     && chmod 755 /usr/local/bin/agent-healthcheck \
     && test "$(pi --version)" = 1.2.0
+# Optional private Pi extensions (named build context "extensions"; the default ./extensions is empty).
+COPY --from=extensions / /opt/pi-extensions/
+RUN for d in /opt/pi-extensions/*/; do if test -f "$d/package.json"; then ln -s /opt/pi/node_modules "$d/node_modules"; fi; done
 USER agent
 WORKDIR /home/agent
 ENV PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin
