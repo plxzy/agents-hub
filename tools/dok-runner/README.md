@@ -6,12 +6,12 @@ wrapper. It replaces the supervisor that ran inside the vm project's `dok-dev` d
 cutover happened on 2026-10-12 17:01 UTC. The old `dok-agent` unit is disabled and retained only for rollback;
 the old `dok-dev` container and Codex image were removed on 2026-10-12. Its named volumes remain preserved.
 
-The image selected by Compose is `agents-runner:pi-1.3.0-node-26.12.0-20261017`, based on the digest-pinned Node 26.12.0 Debian 13 Trixie slim
-image. It contains npm 12.2.0, Pi 1.3.0 (from the lockfile), bubblewrap, Git, Python 3, procps, mawk, CA certificates
+The image selected by Compose is `agents-runner:pi-1.11.0-node-26.15.1-20261225`, based on the digest-pinned Node 26.15.1 Debian 13 Trixie slim
+image. It contains npm 12.2.3, Pi 1.11.0 (from the lockfile), bubblewrap, Git, Python 3, procps, mawk, CA certificates
 and tini. It has no standalone `codex` executable, SSH daemon or editor. The image strips Pi's unused OpenAI Codex
 provider and OAuth/API modules; the ordinary OpenAI provider remains.
 
-Two Pythons live in the image. The one agents get is a pinned CPython **3.14.8**, compiled from the
+Two Pythons live in the image. The one agents get is a pinned CPython **3.14.11**, compiled from the
 checksum-verified python.org source tarball and installed under `/opt/python`; it serves **every** agent-visible
 `python3`, including suites that reset `PATH` to `/usr/bin:/bin`: the image diverts Debian's `python3` binary to
 `/usr/bin/python3.debian` and points `/usr/bin/python3` into `/opt/python`, so the pinned build wins ahead of
@@ -39,7 +39,7 @@ the pinned wheels with no per-repo wiring; the outcome shows on the run's depend
 npm results, with skipped files carrying a path-free reason (unpinned lines, missing hashes, non-PyPI sources all
 skip rather than fail the run).
 
-The **node** binary in the sandbox is the runner's own Node (`26.12.0`, the pinned base image), independent of
+The **node** binary in the sandbox is the runner's own Node (`26.15.1`, the pinned base image), independent of
 any one repository's toolchain. A project's devcontainer may pin an exact Node version while its `package.json`
 accepts a range (for example `>=26.10.0 <27`); the runner does not swap in a repo-specific version, since
 keeping its interpreter neutral matters more than matching one project's exact pin.
@@ -106,19 +106,19 @@ Run these checks in a separate candidate container without the `agents-home` vol
 Promoting a candidate image and its matching sandbox release is a separate rollout; changing the image
 recipe alone does not update a running container.
 
-## Runtime refresh (2026-10-17)
+## Runtime refresh (2026-12-25)
 
-Pi and its SDK packages are pinned together at 1.3.0; the Linux tool policy requires that same version.
-Node 26.12.0 uses the multi-platform image digest above, and npm is pinned separately at 12.2.0.
+Pi and its SDK packages are pinned together at 1.11.0; the Linux tool policy requires that same version.
+The lockfile overrides Pi's `semver` with 7.8.6, which fixes a published advisory.
+Node 26.15.1 uses the multi-platform image digest in the Dockerfile, npm is pinned separately at 12.2.3 and Python at 3.14.11.
 Rebuild with `docker compose build --pull --no-cache` to refresh Debian packages as well as npm dependencies.
-The supervisor's lockfile already resolves the current WebSocket dependency (ws 8.22.0).
 The review publisher uses the same Node base image.
 
-Candidate validation: repository suites passed on Node 26.12.0 (208 application tests and 54 Hub tests;
-three platform-specific skips). A separate Linux container passed 198 workflow/publisher tests,
-including real Pi sandbox isolation and killed-tool recovery (one platform-specific skip), with no
-production volumes, credentials or Hub connection. Pi's npm audit reported zero known vulnerabilities.
-A live read-only helper run confirmed Pi 1.3.0, completed inference and successfully listed the repository root.
+Candidate validation: both images build. In the runner image, as user `agent` with no network, 300 workflow and
+publisher tests passed, including real Pi sandbox isolation and killed-tool recovery (one macOS-only skip). The Hub
+suite passed on Node 26.15.1. The Pi command line and its read-only guard behaved the same as 1.3.0 against a local fake model.
+npm audit reports no known vulnerabilities. Not checked: a live run with a real model and Hub, and the custom seccomp
+profile (the test container ran without one).
 Drain and back up before promotion; preserve the previous images, configuration, sessions and releases for rollback.
 
 ## Restart recovery (2026-10-13)
