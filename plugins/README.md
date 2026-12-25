@@ -138,7 +138,7 @@ or App registration is needed. After deployment, use **Manage → Refresh tools*
 local MCP processes must reconnect to discover updated tool metadata. The panel refreshes every 30 seconds
 (4 seconds for a running task), pauses when hidden, and retries after refresh errors. Hosted `panel_data` reads
 the Hub independently of the Mac. Counts and lists share their implementation with the Mac's read-only route.
-Runner health is one line (`dok online · runs: helper, vm, webapp, workflow`, or `dok offline`), with
+Runner health is one line (`dok online · runs: helper, vm, workflow`, or `dok offline`), with
 diagnostics inside a collapsible disclosure. Missing observations are labelled unknown.
 
 Specification: https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#mcp-app-entrypoints

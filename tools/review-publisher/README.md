@@ -1,7 +1,7 @@
 # GitHub review publisher
 
-The always-on dok publisher turns completed VM and WebApp review bundles into
-GitHub draft PRs. Pi has no GitHub credential. The publisher has only the two mapped
+The always-on dok publisher turns completed review bundles of the mapped repositories into
+GitHub draft PRs. Pi has no GitHub credential. The publisher has only the mapped
 bare repositories, a private GitHub App key, a dedicated Hub credential and its own
 state/socket volumes. dev-workflow remains internal.
 
@@ -45,8 +45,7 @@ Configuration (replace placeholders; never commit real credentials):
   "socket": "/control/publisher.sock",
   "github": { "app_id": 0, "installation_id": 0, "private_key_file": "/config/github-app.pem" },
   "repositories": {
-    "vm": { "github": "OWNER/vm", "base": "main", "repository": "/repos/vm.git" },
-    "webapp": { "github": "OWNER/webapp", "base": "main", "repository": "/repos/webapp.git" }
+    "vm": { "github": "OWNER/vm", "base": "main", "repository": "/repos/vm.git" }
   }
 }
 ```
@@ -59,9 +58,11 @@ Configuration (replace placeholders; never commit real credentials):
    host and container UIDs differently; do not relax file permissions to compensate.
    Build from the repository root with this directory's Dockerfile.
 3. Run this directory's Compose project. It mounts configuration read-only and uses
-   volume subpaths of existing `agents-home`.
+   volume subpaths of existing `agents-home`. Each mapped repository needs its own mount:
+   `compose.yaml` has the one for `vm`; put the others in a `compose.override.yaml`
+   next to it, which Git ignores.
 4. Add `reviewPublisher: {socket: "/run/agents-review/publisher.sock",
-   repositories: ["vm", "webapp"]}` to the private runner config. Install the
+   repositories: ["vm"]}` to the private runner config. Install the
    committed workflow revision using the runner's draining installer and updated
    Compose file. Never start a second supervisor.
 5. Insert exact mappings into `review_repositories` with `enabled_after` set to the

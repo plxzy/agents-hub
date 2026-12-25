@@ -17,16 +17,12 @@ services:
       - config:/config:ro
       - state:/state
       - control:/control
+      # One mount per mapped repository. Add your own in compose.override.yaml (not committed).
       - type: volume
         source: runner_home
         target: /repos/vm.git
         volume:
           subpath: repos/vm.git
-      - type: volume
-        source: runner_home
-        target: /repos/webapp.git
-        volume:
-          subpath: repos/webapp.git
     healthcheck:
       test: [CMD, node, -e, "const f=require('fs');process.exit(Date.now()-JSON.parse(f.readFileSync('/state/heartbeat.json')).at<60000?0:1)"]
       interval: 15s

@@ -119,11 +119,11 @@ tools. `model` (`provider/model`, e.g. `openai/gpt-6.1-sol`) and `thinking` may 
 verifies the live SDK session against them. Receipts go to the Hub's D1 `runs` table (`get_run`/`list_runs` read
 them with the Mac off).
 
-**Write runs (2026-10-12, Step 3).** Agents with write tools (`workflow`, `vm`, `webapp`) run
+**Write runs (2026-10-12, Step 3).** Agents with write tools (for example `workflow` and `vm`) run
 the same way, but in a *writable* clone inside the development-session sandbox (no network, no credentials, other runs
 invisible), with a 30-minute limit and a 4 GiB disk watchdog; one write run and one read run may run at a time.
 `workflow` takes an optional `repo` (default `dev-workflow`); fixed-workspace agents use the repo named like their
-workspace, from `repositories` in `dok.json` (bare repos `vm.git`, `webapp.git` next to `dev-workflow.git`; configured GitHub repositories fetch fresh main through the separate review publisher before independent runs; continuations preserve their saved heads). When the agent stops, the harness commits any changes and builds the bundle
+workspace, from `repositories` in `dok.json` (bare repos such as `vm.git` next to `dev-workflow.git`; configured GitHub repositories fetch fresh main through the separate review publisher before independent runs; continuations preserve their saved heads). When the agent stops, the harness commits any changes and builds the bundle
 *inside the sandbox* (the checkout's git config is agent-controlled), then the supervisor imports it into the bare repo as
 the append-only ref `refs/heads/review/runs/<run_id>`; nothing is merged. The receipt carries `review_ref`, `commit`,
 `base_commit`, `changed_files`, `repo`; fetch with `git fetch dok 'refs/heads/review/runs/*:refs/remotes/dok-review/runs/*'`.
@@ -370,7 +370,7 @@ conversation. They are mutually exclusive, dok-only (the Mac runner keeps `cwd`/
 take part in the saved request fingerprint, so a reused `request_id` with a changed selector is refused:
 
 ```sh
-agent call start_selected_run '{"runner":"dok","agent":"webapp","request_id":"<unique>","pr_number":93,"task":"Address the review"}'
+agent call start_selected_run '{"runner":"dok","agent":"vm","request_id":"<unique>","pr_number":93,"task":"Address the review"}'
 ```
 
 Before submission, the operation durably saves its request identity in `STATE/selected-starts/`.

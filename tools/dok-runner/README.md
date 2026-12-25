@@ -19,8 +19,8 @@ checksum-verified python.org source tarball and installed under `/opt/python`; i
 `/usr/bin/python3.debian` for the runner's internals (`parent-exec.py`, the installer's JSON step) that must keep
 running on the interpreter the base image manages, independent of the pinned build. The sandbox PATH still starts
 with `/home/agent/.local/bin:/usr/local/bin`. `ffmpeg`/`ffprobe` come from Debian's `ffmpeg` package; on the
-Trixie base image that resolves to `7.1.5-0+deb13u1`, the exact same package byte-for-byte as in webapp's
-devcontainer Debian 13 Trixie image. The runner does not compile a pinned ffmpeg. The accompanying codec
+Trixie base image that resolves to `7.1.5-0+deb13u1`, the same package a Debian 13 Trixie devcontainer
+installs. The runner does not compile a pinned ffmpeg. The accompanying codec
 libraries resolve through Debian's `/etc/alternatives` symlink tree, so the sandbox policy mounts `/usr/lib` and
 `/etc/alternatives` read-only alongside `/usr`. Because bubblewrap runs with an empty root, the tool sandbox
 itself pins a frozen synthetic `sandbox` passwd/group entry (kept in the frozen tool release next to
@@ -40,9 +40,9 @@ npm results, with skipped files carrying a path-free reason (unpinned lines, mis
 skip rather than fail the run).
 
 The **node** binary in the sandbox is the runner's own Node (`26.12.0`, the pinned base image), independent of
-any one repository's toolchain. a project's devcontainer pins Node `26.10.0` exactly, but its `package.json`
-accepts any `>=26.10.0 <27`; the runner does not swap in a repo-specific version, since Node 26.12.0 satisfies
-that range and keeping the runner's interpreter neutral matters more than matching one project's exact pin.
+any one repository's toolchain. A project's devcontainer may pin an exact Node version while its `package.json`
+accepts a range (for example `>=26.10.0 <27`); the runner does not swap in a repo-specific version, since
+keeping its interpreter neutral matters more than matching one project's exact pin.
 
 Private Pi extensions are not part of this repo. Compose passes the folder named by `AGENTS_EXTENSIONS` (in
 `~/agents-runner/.env`; default the empty `./extensions`) as the `extensions` build context, and the image copies it to
