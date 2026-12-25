@@ -5,8 +5,8 @@ ChatGPT, Claude, Codex or a browser. Agents are plain Markdown files. Runs happe
 anything themselves: every change comes back as a saved review, and for GitHub repositories as a draft pull request.
 Memory is something the agent proposes and you accept.
 
-The [fixture demo](#try-the-demo) shows the dashboard with sample data.
-The rest of this README explains how to run the whole thing yourself.
+The [fixture demo](#try-the-demo) shows the dashboard with sample data. The rest of this README explains how to run
+the whole thing yourself.
 
 ## How it fits together
 
