@@ -58,9 +58,16 @@ Configuration (replace placeholders; never commit real credentials):
    host and container UIDs differently; do not relax file permissions to compensate.
    Build from the repository root with this directory's Dockerfile.
 3. Run this directory's Compose project. It mounts configuration read-only and uses
-   volume subpaths of existing `agents-home`. Each mapped repository needs its own mount:
-   `compose.yaml` has the one for `vm`; put the others in a `compose.override.yaml`
-   next to it, which Git ignores.
+   volume subpaths of existing `agents-home`. Each mapped repository needs its own mount.
+   `compose.yaml` has the one for `vm`: change it if you have no such repository, and put more
+   in a `compose.override.yaml` next to it, which Git ignores:
+
+   ```yaml
+   services:
+     publisher:
+       volumes:
+         - { type: volume, source: runner_home, target: /repos/NAME.git, volume: { subpath: repos/NAME.git } }
+   ```
 4. Add `reviewPublisher: {socket: "/run/agents-review/publisher.sock",
    repositories: ["vm"]}` to the private runner config. Install the
    committed workflow revision using the runner's draining installer and updated

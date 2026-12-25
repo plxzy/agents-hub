@@ -17,7 +17,7 @@ services:
       - config:/config:ro
       - state:/state
       - control:/control
-      # One mount per mapped repository. Add your own in compose.override.yaml (not committed).
+      # One mount per mapped repository. Change this one, or add more in compose.override.yaml (not committed).
       - type: volume
         source: runner_home
         target: /repos/vm.git

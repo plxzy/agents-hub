@@ -9,7 +9,8 @@ the old `dok-dev` container and Codex image were removed on 2026-10-12. Its name
 The image selected by Compose is `agents-runner:pi-1.11.0-node-26.15.1-20261225`, based on the digest-pinned Node 26.15.1 Debian 13 Trixie slim
 image. It contains npm 12.2.3, Pi 1.11.0 (from the lockfile), bubblewrap, Git, Python 3, procps, mawk, CA certificates
 and tini. It has no standalone `codex` executable, SSH daemon or editor. The image strips Pi's unused OpenAI Codex
-provider and OAuth/API modules; the ordinary OpenAI provider remains.
+provider and OAuth/API modules from the SDK that supervised runs use; the ordinary OpenAI provider remains, and the
+`pi` command's own bundle is not changed.
 
 Two Pythons live in the image. The one agents get is a pinned CPython **3.14.11**, compiled from the
 checksum-verified python.org source tarball and installed under `/opt/python`; it serves **every** agent-visible
@@ -18,9 +19,8 @@ checksum-verified python.org source tarball and installed under `/opt/python`; i
 `/usr/local/bin` either way a stripped PATH is ordered. Debian's python3.13 remains only at
 `/usr/bin/python3.debian` for the runner's internals (`parent-exec.py`, the installer's JSON step) that must keep
 running on the interpreter the base image manages, independent of the pinned build. The sandbox PATH still starts
-with `/home/agent/.local/bin:/usr/local/bin`. `ffmpeg`/`ffprobe` come from Debian's `ffmpeg` package; on the
-Trixie base image that resolves to `7.1.5-0+deb13u1`, the same package a Debian 13 Trixie devcontainer
-installs. The runner does not compile a pinned ffmpeg. The accompanying codec
+with `/home/agent/.local/bin:/usr/local/bin`. `ffmpeg`/`ffprobe` come from Debian's current `ffmpeg` package.
+The runner does not compile a pinned ffmpeg. The accompanying codec
 libraries resolve through Debian's `/etc/alternatives` symlink tree, so the sandbox policy mounts `/usr/lib` and
 `/etc/alternatives` read-only alongside `/usr`. Because bubblewrap runs with an empty root, the tool sandbox
 itself pins a frozen synthetic `sandbox` passwd/group entry (kept in the frozen tool release next to
@@ -114,8 +114,8 @@ Node 26.15.1 uses the multi-platform image digest in the Dockerfile, npm is pinn
 Rebuild with `docker compose build --pull --no-cache` to refresh Debian packages as well as npm dependencies.
 The review publisher uses the same Node base image.
 
-Candidate validation: both images build. In the runner image, as user `agent` with no network, 300 workflow and
-publisher tests passed, including real Pi sandbox isolation and killed-tool recovery (one macOS-only skip). The Hub
+Candidate validation: both images build. In the runner image, as user `agent` with no network, 300 tests of
+the root suite passed, including real Pi sandbox isolation and killed-tool recovery (one macOS-only skip). The Hub
 suite passed on Node 26.15.1. The Pi command line and its read-only guard behaved the same as 1.3.0 against a local fake model.
 npm audit reports no known vulnerabilities. Not checked: a live run with a real model and Hub, and the custom seccomp
 profile (the test container ran without one).

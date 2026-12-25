@@ -5,8 +5,8 @@ ChatGPT, Claude, Codex or a browser. Agents are plain Markdown files. Runs happe
 anything themselves: every change comes back as a saved review, and for GitHub repositories as a draft pull request.
 Memory is something the agent proposes and you accept.
 
-The [fixture demo](#try-the-demo) shows the dashboard with sample data. The rest of this README explains how to run
-the whole thing yourself.
+The [fixture demo](#try-the-demo) shows the dashboard with sample data. The rest of this README outlines how to run
+it yourself.
 
 ## How it fits together
 
@@ -73,8 +73,13 @@ You need Node 26, a Cloudflare account, a Linux host with Docker (the runner) an
    to work on it locally.
 4. **Runner.**
    - Copy `tools/dok-runner/` to the Linux host and build the image.
-   - Create the `agents-home` volume and write the runner config (`~/.config/agent-workflow/dok.json` inside the
-     volume: Hub endpoint, machine token, repositories, limits).
+   - Create the external Docker volumes `agents-home` and `agents-review-control`.
+   - Point `AGENTS_SECCOMP_PROFILE` at a seccomp profile that allows user namespaces, which bubblewrap needs. None is
+     included here.
+   - Export your agents with `tools/dok-dev/export-agents.py ~/.agents [agent...]` and unpack the archive in the volume
+     as a knowledge release.
+   - Write the runner config (`~/.config/agent-workflow/dok.json` inside the
+     volume: Hub endpoint, machine token, repositories, knowledge release, limits).
    - Sign in to Pi once inside the container.
    - Start it.
 
@@ -99,12 +104,12 @@ You need Node 26, a Cloudflare account, a Linux host with Docker (the runner) an
 ## Keeping private things private
 
 Deployment values (account ids, Access settings, hostnames, tokens) live in config files outside the repository.
-`tools/public-check/check.mjs` fails if any value from a private list appears in tracked files or in history.
+`tools/public-check/check.mjs` fails if any value from a private list appears in tracked files, or with `--history` anywhere in the commit history.
 
 ## History
 
 Development started in a private workspace on 2026-10-09. The commits before the merge into this repository are that
-real history, filtered to these paths and scrubbed of deployment details and a few private parts. See `history/README.md`.
+real history, filtered to these paths and scrubbed of private values and a few private parts. See `history/README.md`.
 
 ## License
 

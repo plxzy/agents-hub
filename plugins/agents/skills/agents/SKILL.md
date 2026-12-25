@@ -16,7 +16,7 @@ the agent decides how to do the work, you decide whether to delegate.
 |---|---|
 | see everything at a glance, manage agents | `open_dashboard` (a dashboard where the host supports MCP Apps; elsewhere a summary) |
 | know which agents exist and are online | `get_status` (see `start_run.runners.dok`), `list_agents` |
-| ask about a repository, or have code changed in it (for example dev-workflow or vm) | `start_run` with that agent, then poll `get_run` with the returned `run_id` |
+| ask about a repository, or have code changed in it (for example dev-workflow or vm) | `start_run` with `helper` for a question, or with the agent that changes that repository (`workflow` for dev-workflow, `vm` for vm), then poll `get_run` with the returned `run_id` |
 | follow up on a published PR | Read `get_run`, then `start_run` with `repo` and `pr_number`; it fetches the current PR head, including reviewer fixes |
 | follow up on an internal review | Read `get_run`, then `start_run` with `continue_from` set to the latest completed conversation run |
 | review a PR locally | `checkout_review` with the primary repository `cwd` and `pr_number`; use its PR branch and worktree, then `finish_review` |

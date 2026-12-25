@@ -21,9 +21,9 @@ const git = (...a) => {
 const re = new RegExp(patterns.join('|'), 'i');
 const hits = [];
 if (history) {
-  // Every blob and commit message reachable from any ref.
+  // Every blob, commit message, author and committer reachable from any ref.
   let commit = '';
-  for (const line of git('log', '--all', '-p', '--format=commit %H%n%B', '--', ...paths).split('\n')) {
+  for (const line of git('log', '--all', '-p', '--format=commit %H%n%an <%ae>%n%cn <%ce>%n%B', '--', ...paths).split('\n')) {
     if (line.startsWith('commit ')) commit = line.slice(7, 19);
     const m = line.match(re);
     if (m) hits.push(`${commit}: ${m[0]}`);
