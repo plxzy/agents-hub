@@ -8,10 +8,10 @@
     "cf:deploy": "cf deploy"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0-beta.v.1",
-    "cf": "^1.0.0-beta.18",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.4.0",
     "esbuild": "^0.28.2",
-    "miniflare": "^5.20261006.0-alpha"
+    "miniflare": "^5.20261217.1"
   },
   "dependencies": {
     "jose": "^6.3.1"

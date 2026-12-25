@@ -17,8 +17,8 @@
     "check": "npm test"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0-beta.v.1",
-    "cf": "^1.0.0-beta.18",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.4.0",
     "vite": "^8.4.6"
   }
 }
